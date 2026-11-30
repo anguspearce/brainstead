@@ -193,7 +193,7 @@ import { passageText, PASSAGES_SHOWN } from "./Provenance";
 import { meetingProgress, offerFollowUp, runMatches } from "./Ingest";
 import { findingsMarkdown, findingsNote, governingDocs, REGISTER, REGISTER_STUB, STATUS as REGISTER_STATUS } from "./skills/DocCheck";
 import { LABEL as TRIAGE } from "./skills/Triage";
-import { ANSWERED, placedText, replyTask, replyTo } from "./skills/Reply";
+import { ANSWERED, chooseText, placedText, replyTask, replyTo } from "./skills/Reply";
 import { actionLabel } from "./activityModel";
 import { allTimeline, AllFilter, changeShown, entryShown, logOnly, typesIn } from "./changesLog";
 import { FEED_FILTERS, FeedFilter, FeedRow, groupLine, syncFeed, syncLine } from "./syncActivity";
@@ -3275,7 +3275,14 @@ async function draftReply(a: Args): Promise<string> {
     if (!thread) throw new Error("place needs thread: the captured email or Teams chat the reply is to.");
     if (!replyTo(thread))
       throw new Error("Only a captured email or Teams chat can have its reply put there; give the user the reply to paste.");
-    return `${placedText((await api.replyPlace(thread, place)).to)}. Nothing was sent.`;
+    // Never a reply-all by default: an email that went to several people needs recipients, which
+    // the user chose (as the screen's Reply to … only / Reply all asks).
+    const recipients = str(a, "recipients");
+    if (recipients !== undefined && recipients !== "sender" && recipients !== "all")
+      throw new Error('recipients is "sender" (Reply, to the sender only) or "all" (Reply all).');
+    const p = await api.replyPlace(thread, place, recipients);
+    if (p.to === "choose") throw new Error(chooseText(p));
+    return `${placedText(p)}. Nothing was sent.`;
   }
   // The screen's Tone: Brief (the default), Warm or Formal.
   const tone = str(a, "tone") ?? "brief";

@@ -39,6 +39,8 @@ tauri-plugin-updater = "2"
 dirs = "7"
 base64 = "0.23"
 regex = "1"
+# Draft reply's light Markdown as an email's HTML (sync/reply.rs), at harper-core's own version.
+pulldown-cmark = { version = "0.13", default-features = false }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 # Teams and Outlook sync's calls (sync/), at the updater's own version.
 reqwest = { version = "0.13", features = ["blocking", "json", "form", "query"] }

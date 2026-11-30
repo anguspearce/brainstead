@@ -1042,6 +1042,7 @@ pub fn run() {
             sync::jobs::sync_pull_start,
             sync::jobs::sync_jobs,
             sync::reply_place,
+            sync::reply_html,
             bookmarks,
             smart_lists,
             asset_find,

@@ -2976,6 +2976,34 @@ describe("MCP actions", () => {
   });
 
   describe("the 2026-10-07 re-audit's names and reads", () => {
+    it("asks who a reply to several people is for before putting it in Outlook", async () => {
+      const thread = "sources/Email. Thread. Review - 2026-11-30.md";
+      const lena = { name: "Lena Park", address: "lena@acme.example" };
+      const maya = { name: "Maya Patel", address: "maya@acme.example" };
+      answers.reply_place = (a) =>
+        a!.recipients
+          ? {
+              to: "outlook",
+              url: "https://outlook.office.com/x",
+              addressed: a!.recipients === "sender" ? "Lena Park only" : "2 people",
+              confidential: false,
+            }
+          : { to: "choose", sender: lena, recipients: [lena, maya], confidential: true };
+      // No recipients: nothing made, the people listed, and the assistant told to ask.
+      const refused = run("reply.draft", { thread, place: "Your rating is in." });
+      await expect(refused).rejects.toThrow(/Nothing was made yet: .*2 people \(Lena Park, Maya Patel\)/);
+      await expect(run("reply.draft", { thread, place: "Your rating is in." })).rejects.toThrow(
+        /Lena Park only \(recipients: "sender"\).*confidential/,
+      );
+      expect(await raw("reply.draft", { thread, place: "Hi", recipients: "sender" })).toMatch(
+        /^The reply is a draft to Lena Park only in Outlook/,
+      );
+      expect(calls.at(-1)).toEqual(["reply_place", { path: thread, text: "Hi", recipients: "sender" }]);
+      expect(await raw("reply.draft", { thread, place: "Hi", recipients: "all" })).toMatch(/draft to 2 people/);
+      await expect(run("reply.draft", { thread, place: "Hi", recipients: "everyone" })).rejects.toThrow(/recipients is "sender"/);
+      delete answers.reply_place;
+    });
+
     it("drafts a reply in the screen's tones, and a meeting note of the screen's types", async () => {
       const reply = (draft: string) => ({ answered: "n/a", verdict: "", callouts: [], draft, grounded: [], gaps: [], task: null });
       answers.draft_reply = (a) => reply(`in ${a!.tone}`);

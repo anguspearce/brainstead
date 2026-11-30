@@ -140,17 +140,28 @@ pub fn kinds_of(want: &[String]) -> pull::Kinds {
 /// draft on the thread or typed into the Teams chat's box by the Teams extension, and the link
 /// opened in the browser. Never sends.
 #[tauri::command]
-pub async fn reply_place(path: String, text: String) -> Result<reply::Placed, String> {
+pub async fn reply_place(path: String, text: String, recipients: Option<String>) -> Result<reply::Placed, String> {
+    let recipients = recipients.as_deref().map(reply::Recipients::parse).transpose()?;
     tauri::async_runtime::spawn_blocking(move || {
         let data = platform::data_dir();
         let s = crate::settings::load(&data.join("settings.json"));
         let vault = s.vault_path.as_deref().filter(|p| !p.trim().is_empty()).ok_or("No vault is open.")?;
-        let placed = reply::place(&data, std::path::Path::new(vault), &path, &text, chrono::Utc::now().timestamp())?;
-        platform::open_in_chrome(&placed.url)?;
+        let placed = reply::place(&data, std::path::Path::new(vault), &path, &text, recipients, chrono::Utc::now().timestamp())?;
+        // Nothing to open while the user still has to choose who it's to.
+        if let reply::Placed::Outlook { url, .. } | reply::Placed::Teams { url } = &placed {
+            platform::open_in_chrome(url)?;
+        }
         Ok(placed)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Draft reply's Copy as rich text: the reply's light Markdown as the HTML Put in Outlook puts in the
+/// draft, so the two match.
+#[tauri::command]
+pub fn reply_html(text: String) -> String {
+    reply::reply_html(&text)
 }
 
 /// A channel the user can choose to sync (Settings): its id and name.

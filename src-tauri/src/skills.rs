@@ -249,7 +249,7 @@ pub async fn draft_reply(
             (Some(c), Some(ch)) if !c.is_empty() && !ch.is_empty() => format!(
                 "\n\nThis isn't a first draft: the user has the reply below (with any edits they made in it) and asks for a change. \
 Revise that reply as they ask and give the whole revised reply as the draft. Keep the rest of it, their edits included, as it is unless the change needs otherwise; \
-the same rules hold (their voice, plain text, `[…]` for anything not known, nothing invented).\n\nTheir reply:\n\n{c}\n\nThe change they ask for: {ch}"
+the same rules hold (their voice, plain text with light Markdown at most, `[…]` for anything not known, nothing invented).\n\nTheir reply:\n\n{c}\n\nThe change they ask for: {ch}"
             ),
             _ => String::new(),
         };
@@ -259,7 +259,7 @@ Use the vault's own `draft-reply` skill and house rules (its CLAUDE.md), if it h
 First read the thread properly: what is actually being asked, and, when it replies to something the user sent, which of their points are answered, partly answered or ignored. \
 Then look up the people and topics in the vault (who they are, what was already agreed, what the user already said) so the reply doesn't contradict or repeat it. \
 The vault wins over the thread: if they disagree, say so in the verdict.\n\n\
-The draft: plain text (no markdown), the length of the original, the user's voice, no throat-clearing and no summarising their message back. \
+The draft: plain text, the length of the original; light Markdown (**bold**, a short bullet list) only where it helps a longer reply, never headings or tables; the user's voice, no throat-clearing and no summarising their message back. \
 Tone: {tone}. Never invent a fact, date, name or commitment: leave a `[…]` gap and list it.\n\n\
 Answer with only a JSON object: {{\"answered\": \"yes|partly|no|n/a\", \"verdict\": \"one or two sentences\", \"callouts\": [{{\"point\": \"…\", \"status\": \"answered|partly|ignored\"}}], \"draft\": \"the reply\", \"grounded\": [\"vault page names drawn on\"], \"gaps\": [\"each […] and what it needs\"], \"task\": \"a follow-up task for the user, or null\"}}.\n\n\
 The thread:\n\n{body}{revise}"

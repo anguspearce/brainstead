@@ -903,6 +903,15 @@ export interface BookmarkSuggestion {
 }
 
 /** Draft reply. */
+/** Someone on an email, as Outlook names them. */
+export type ReplyPerson = { name: string; address: string };
+/** Where Put in Outlook / Put in Teams left the reply, or choose: who it's to is still the user's call
+ *  (sender is null when the user sent the latest email). */
+export type ReplyPlaced =
+  | { to: "outlook"; url: string; addressed: string; confidential: boolean }
+  | { to: "teams"; url: string }
+  | { to: "choose"; sender: ReplyPerson | null; recipients: ReplyPerson[]; confidential: boolean };
+
 export interface Reply {
   answered: "yes" | "partly" | "no" | "n/a" | string;
   verdict: string;
@@ -1292,7 +1301,12 @@ export const api = {
     invoke<Reply>("draft_reply", { thread, text, tone, current, change }),
   /** Draft reply's Put in Outlook / Put in Teams: the reply, unsent, as an Outlook draft on the thread
    *  or typed into the Teams chat's box by the Teams extension; the link is opened in the browser. */
-  replyPlace: (path: string, text: string) => invoke<{ to: "outlook" | "teams"; url: string }>("reply_place", { path, text }),
+  /** The reply's light Markdown as the email HTML Put in Outlook uses (Copy as rich text). */
+  replyHtml: (text: string) => invoke<string>("reply_html", { text }),
+  /** Put in Outlook / Put in Teams. recipients is sender (Reply) or all (Reply all); without it, an
+   *  email whose reply would reach more than one person comes back as choose, and nothing is made. */
+  replyPlace: (path: string, text: string, recipients?: "sender" | "all") =>
+    invoke<ReplyPlaced>("reply_place", { path, text, recipients: recipients ?? null }),
   canonicalRegister: () => invoke<CanonicalRegister>("canonical_register"),
   docCheck: (candidate: string, doc: string, mode: CheckMode) => invoke<CheckResult>("doc_check", { candidate, doc, mode }),
   /** Starts a check in the background; its steps and result come as onDocCheckChanged. */

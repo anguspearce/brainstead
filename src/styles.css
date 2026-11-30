@@ -4122,6 +4122,12 @@ button.rnhead.quiet {
   margin: 0;
 }
 
+/* Draft reply's who-is-it-to dialog: a reply that looks confidential, going to everyone. */
+.confirm .rwarn {
+  color: var(--red);
+  font-weight: 600;
+}
+
 /* The update dialog (src/Update.tsx): the mark beside the version, then what's new. */
 .updhead {
   display: flex;

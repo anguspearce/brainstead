@@ -548,6 +548,7 @@ dependencies = [
  "objc2-media-player",
  "objc2-quick-look-ui",
  "pdf-extract",
+ "pulldown-cmark",
  "regex",
  "reqwest 0.13.5",
  "security-framework",

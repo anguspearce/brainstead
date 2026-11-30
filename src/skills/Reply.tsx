@@ -9,7 +9,7 @@
 
 import { keepInSources, StillInInbox, useInInbox } from "../StillInInbox";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, FileSummary, Reply } from "../api";
+import { api, FileSummary, Reply, ReplyPlaced } from "../api";
 import { captureStamp } from "../Capture";
 import { Icon } from "../icons";
 import { fmtShortDate } from "../md/dates";
@@ -20,7 +20,7 @@ import { settings, useStore } from "../store";
 import { reportEditError } from "../taskModel";
 import { toast } from "../Toast";
 import { TopBar } from "../TopBar";
-import { Seg } from "../ui";
+import { Dialog, Seg } from "../ui";
 import { keyLabel } from "../platform";
 import { sceneReply } from "../scene";
 
@@ -50,10 +50,30 @@ export const replyTo = (path: string | null): "Outlook" | "Teams" | null =>
   !path ? null : /^sources\/(?:.+\/)?Email\. /.test(path) ? "Outlook" : /^sources\/(?:.+\/)?Teams\. Chat\. /.test(path) ? "Teams" : null;
 
 /** What Put in Outlook or Put in Teams says once it's done. */
-export const placedText = (to: "outlook" | "teams") =>
-  to === "outlook"
-    ? "The reply is a draft in Outlook, opening now: check it and press Send there"
+export const placedText = (p: Exclude<ReplyPlaced, { to: "choose" }>) =>
+  p.to === "outlook"
+    ? `The reply is a draft to ${p.addressed} in Outlook, opening now: check it and press Send there${p.confidential ? `. It looks confidential and will go to ${p.addressed}: check everyone on it should read it` : ""}`
     : "Teams is opening the chat, and the extension types the reply into its message box once it sees that chat is open: check it and press Send. If the box stays empty, paste it: it's on the clipboard";
+
+type Choice = Extract<ReplyPlaced, { to: "choose" }>;
+
+/** The names Reply all would reach, as the choice lists them. */
+export const replyNames = (c: Choice) => c.recipients.map((p) => p.name).join(", ");
+
+/** The warning for a reply that looks confidential going to everyone. */
+export const confidentialText = (c: Choice) => `This looks confidential and will go to ${c.recipients.length} people.`;
+
+/** Why an assistant's Put in Outlook made nothing yet: who the reply would reach, for it to ask the user. */
+export const chooseText = (c: Choice) =>
+  [
+    `Nothing was made yet: a reply to this email would go to ${c.recipients.length} people (${replyNames(c)}).`,
+    c.sender
+      ? `Ask the user whether it's for ${c.sender.name} only (recipients: "sender") or for all ${c.recipients.length} (recipients: "all"), then call draft_reply again with place and recipients.`
+      : `The user sent the latest email, so it can only go to all ${c.recipients.length}: ask the user, then call draft_reply again with recipients: "all", or give them the reply to paste.`,
+    c.confidential ? `${confidentialText(c)} Say so when you ask.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
 /** Whether the draft answered the thread, as the verdict above it says (an assistant's draft_reply too). */
 export const ANSWERED: Record<string, [string, string]> = {
@@ -187,25 +207,28 @@ export function ReplyScreen() {
     offerOut("Reply copied: paste it into Outlook or Teams");
   };
   const copyRich = async () => {
-    const html = draft
-      .split(/\n{2,}/)
-      .map((p) => `<p>${p.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")}</p>`)
-      .join("");
-    await navigator.clipboard.write([
-      new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([draft], { type: "text/plain" }) }),
-    ]);
+    // The same HTML Put in Outlook puts in the draft (its light Markdown made bold, lists and links),
+    // passed as a promise so the copy keeps the click's permission while it's made.
+    const html = api.replyHtml(draft).then((h) => new Blob([h], { type: "text/html" }));
+    await navigator.clipboard.write([new ClipboardItem({ "text/html": html, "text/plain": new Blob([draft], { type: "text/plain" }) })]);
     offerOut("Reply copied as rich text");
   };
   // Put in Outlook / Put in Teams: the reply where it's sent from, unsent. For Teams it's also
   // copied, in case the extension can't type it in.
   const to = replyTo(chosen);
   const [placing, setPlacing] = useState(false);
-  const putIn = async () => {
+  // An email whose reply would reach more than one person: who it's to, asked first (the sender
+  // only unless the user picks Reply all).
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const putIn = async (recipients?: "sender" | "all") => {
     if (!chosen || !to || placing) return;
+    setChoice(null);
     setPlacing(true);
     try {
       if (to === "Teams") await navigator.clipboard.writeText(draft).catch(() => {});
-      offerOut(placedText((await api.replyPlace(chosen, draft)).to));
+      const p = await api.replyPlace(chosen, draft, recipients);
+      if (p.to === "choose") setChoice(p);
+      else offerOut(placedText(p));
     } catch (e) {
       toast(String(e), undefined, "bad");
     } finally {
@@ -259,6 +282,44 @@ export function ReplyScreen() {
   return (
     <main className="main">
       <TopBar title="Draft reply" sub={title ?? undefined} />
+      {choice && (
+        <Dialog onClose={() => setChoice(null)} width={480} label="Who the reply is to">
+          <div className="confirm">
+            <h2 className="h2">Who is this reply to?</h2>
+            <p className="muted">
+              This email went to {choice.recipients.length} people besides you: {replyNames(choice)}.
+            </p>
+            {choice.confidential && (
+              <p className="rwarn">{confidentialText(choice)} Reply to the sender only unless everyone should read it.</p>
+            )}
+            <div className="row">
+              <span className="grow" />
+              <button type="button" className="btn lg" title="Make no draft" onClick={() => setChoice(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={choice.sender ? "btn lg" : "btn lg pri"}
+                title={`Reply all: a draft to all ${choice.recipients.length} (${replyNames(choice)}), to check and send in Outlook`}
+                onClick={() => void putIn("all")}
+              >
+                Reply all ({choice.recipients.length})
+              </button>
+              {choice.sender && (
+                <button
+                  type="button"
+                  className="btn lg pri"
+                  autoFocus
+                  title={`Reply: a draft to ${choice.sender.name} only, to check and send in Outlook`}
+                  onClick={() => void putIn("sender")}
+                >
+                  Reply to {choice.sender.name} only
+                </button>
+              )}
+            </div>
+          </div>
+        </Dialog>
+      )}
       <div className="body reply">
         <section className="rthread">
           <div className="row">
@@ -408,7 +469,7 @@ export function ReplyScreen() {
                     disabled={placing || !draft.trim()}
                     title={
                       to === "Outlook"
-                        ? "Save the reply as a reply-all draft on this email in Outlook, then open it there to check and send. Nothing is sent"
+                        ? "Save the reply as a draft on this email in Outlook, then open it there to check and send; when the email went to several people, you choose first whether it's to the sender only or to all. Nothing is sent"
                         : "Open this chat in Teams with the reply typed into its message box, to check and send there (the Teams extension types it in). Nothing is sent"
                     }
                     onClick={() => void putIn()}
