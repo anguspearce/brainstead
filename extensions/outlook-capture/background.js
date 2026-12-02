@@ -576,4 +576,6 @@ globalThis.brainsteadHandover.start({
   usable: (page) => !!page?.ats?.length,
   send: ([page]) => chrome.runtime.sendNativeMessage(HOST, { type: "sign-in", ...page, version: chrome.runtime.getManifest().version }),
   due: (page, now) => globalThis.brainsteadHandover.due(page.ats, now, MAIL_SERVICES),
+  // A refused mail token is dropped from the page's cache before the reload, or the page reuses it.
+  forget: globalThis.brainsteadForgetTokens,
 });

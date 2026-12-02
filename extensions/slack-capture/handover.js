@@ -13,7 +13,9 @@
 // - Chrome is kept from putting the tab to sleep, and a tab asleep, or one that doesn't answer
 //   within 20 seconds (frozen), is reloaded;
 // - the tab is reloaded when Brainstead says a sign-in was turned down and the tab has nothing
-//   newer (`renew` in its answer), and before a token the sync uses runs out: a hand-over that sees
+//   newer (`renew` in its answer), after the page's cached copy of that token is forgotten when the
+//   extension says how (`forget`: a reload alone reuses a cached token Microsoft has refused until
+//   it runs out, D-20261202-02), and before a token the sync uses runs out: a hand-over that sees
 //   one running out within 25 minutes sets an alarm to reload 4 minutes before it does, since the
 //   page reuses a cached token until it's within 5 minutes of running out (a reload earlier than
 //   that fetches nothing new);
@@ -146,7 +148,10 @@
    * - `send(pages)`: hands the answers over; resolves to Brainstead's answer `{ ok, message?,
    *   renew? }`, or `{ outcome }` when there was nothing to send, with `extra` for the record;
    * - `due(page, nowSecs)`: optional, the services whose token in the page runs out soon, as
-   *   `due()` gives them.
+   *   `due()` gives them;
+   * - `forget(names)`: optional, run in the tab (chrome.scripting) when Brainstead says those
+   *   services' tokens were turned down, before the reload: drops the page's cached copies so it
+   *   fetches new ones, and returns how many it dropped.
    */
   function start(o) {
     const alarm = `brainstead-${o.name}-handover`;
@@ -214,8 +219,20 @@
       const outcome = reply?.ok ? "handed over" : `Brainstead refused: ${reply?.message || "no answer"}`;
       // The tab read first, then any other awake tab of the app: they share the sign-in.
       const candidates = [found[0].tab, ...tabs.filter((t) => t.id !== found[0].tab.id && !t.discarded)];
-      // Turned down, and the tab had nothing newer: reload it so the page fetches fresh tokens.
+      // Turned down, and the tab had nothing newer: the page's cached copy forgotten (where the
+      // extension knows how), then the tab reloaded so the page fetches fresh tokens.
       if (reply?.ok && reply.renew?.length) {
+        if (o.forget) {
+          try {
+            const [r] = await inTime(
+              chrome.scripting.executeScript({ target: { tabId: found[0].tab.id }, func: o.forget, args: [reply.renew] }),
+              "forgetting the refused token",
+            );
+            notes.push(`forgot ${Number(r?.result) || 0} cached token(s)`);
+          } catch (e) {
+            notes.push(`couldn't forget the cached token: ${e?.message || e}`);
+          }
+        }
         notes.push(`turned down: ${reply.renew.join(", ")}; ${await reload(candidates, "refused")}`);
         return outcome;
       }

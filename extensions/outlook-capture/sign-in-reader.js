@@ -92,3 +92,31 @@ globalThis.brainsteadReadSignIn = async function readSignIn() {
   out.seen.problems = [...new Set(out.seen.problems)];
   return out;
 };
+
+// Drops the page's cached access tokens for `names` (as Brainstead names its services: "mail"), so
+// the page fetches new ones when it next loads (D-20261202-02). Microsoft's Continuous Access
+// Evaluation can refuse a token the page goes on reusing until it runs out; only a token issued
+// after the refusal is taken. Runs in the page like readSignIn, so it can't use anything outside
+// itself. Each service's token is found by a scope only it carries, in the MSAL cache entry's key
+// (readable whether or not the entry is encrypted) or its target. Touches only access-token entries; the page's
+// sign-in (accounts, refresh tokens) stays. Says how many it dropped.
+globalThis.brainsteadForgetTokens = function forgetTokens(names) {
+  const scopes = { mail: "https://outlook.office.com/mail.read" };
+  const marks = (names || []).map((n) => scopes[n]).filter(Boolean);
+  if (!marks.length) return 0;
+  const drop = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i) || "";
+    const key = k.toLowerCase();
+    if (!/[-|]accesstoken[-|]/.test(key)) continue;
+    let target = "";
+    try {
+      target = String(JSON.parse(localStorage.getItem(k) || "{}").target || "").toLowerCase();
+    } catch (_) {
+      // Not JSON: the key alone says.
+    }
+    if (marks.some((m) => key.includes(m) || target.split(/\s+/).some((s) => s.startsWith(m)))) drop.push(k);
+  }
+  for (const k of drop) localStorage.removeItem(k);
+  return drop.length;
+};

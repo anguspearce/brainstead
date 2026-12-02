@@ -67,7 +67,9 @@ function fakeChrome() {
     },
     windows: { get: async () => ({ focused: st.focused }) },
     scripting: {
-      executeScript: async () => {
+      executeScript: async ({ args }) => {
+        // The extension's forget, run with the services turned down.
+        if (args) return [{ result: (st.forgot = args[0]).length }];
         if (st.readError) throw new Error(st.readError);
         return [{ result: structuredClone(st.page) }];
       },
@@ -84,7 +86,7 @@ beforeAll(async () => {
 });
 
 /** Starts a hand-over whose Brainstead answers `answer`, with a token due when `soon` says so. */
-function setUp(answer, soon = []) {
+function setUp(answer, soon = [], extra = {}) {
   const st = (chromeState = fakeChrome());
   st.tabs = [{ id: 7, windowId: 1, active: false, audible: false, discarded: false }];
   const go = H.start({
@@ -96,6 +98,7 @@ function setUp(answer, soon = []) {
     usable: (p) => !!p?.ats?.length,
     send: async () => (typeof answer === "function" ? answer() : answer),
     due: () => soon,
+    ...extra,
   });
   return { st, go };
 }
@@ -119,6 +122,21 @@ describe("a hand-over", () => {
     expect(st.reloaded).toEqual([7]);
     expect(st.alarms["brainstead-test-after-reload"]).toEqual({ delayInMinutes: 1 });
     expect(st.storage.last.notes.join()).toContain("turned down: mail; reloaded");
+  });
+
+  it("forgets the page's cached copy of a turned-down token before the reload, where the extension says how", async () => {
+    let { st, go } = setUp({ ok: true, renew: ["mail"] }, [], { forget: () => 0 });
+    await go();
+    expect(st.forgot).toEqual(["mail"]);
+    expect(st.reloaded).toEqual([7]);
+    expect(st.storage.last.notes.join()).toContain("forgot 1 cached token(s),turned down: mail; reloaded");
+    // Without one, or with nothing turned down, nothing is forgotten.
+    ({ st, go } = setUp({ ok: true, renew: ["mail"] }));
+    await go();
+    expect(st.forgot).toBeUndefined();
+    ({ st, go } = setUp({ ok: true }, [], { forget: () => 0 }));
+    await go();
+    expect(st.forgot).toBeUndefined();
   });
 
   it("reloads the tab when a token is within four minutes of running out, or missing", async () => {

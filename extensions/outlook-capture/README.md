@@ -17,7 +17,7 @@ The manifest carries a fixed public key, so the extension's ID is the same on ev
 
 ## Mail for the sync
 
-While an Outlook on the web tab is open, the extension hands that tab's Outlook token to Brainstead every 15 minutes (and when Chrome starts or the extension is reloaded), so the sync can read your Inbox. Brainstead takes only the mail token from it; the rest of the sync's sign-in comes from the Teams extension. To keep Chrome's Energy Saver from freezing the tab on battery, add `outlook.cloud.microsoft` and `outlook.office.com` under Chrome's Settings › Performance › **Always keep these sites active**. When Brainstead says the tab has no mail token issued since Microsoft last turned one down, the extension reloads the tab (not one you're looking at, at most every 20 minutes) so Outlook fetches a fresh one, and hands it over a minute later (1.1.2 or later). What the last hand-over did is kept in the extension's storage (`signin-last-handover`), never a token.
+While an Outlook on the web tab is open, the extension hands that tab's Outlook token to Brainstead every 15 minutes (and when Chrome starts or the extension is reloaded), so the sync can read your Inbox. Brainstead takes only the mail token from it; the rest of the sync's sign-in comes from the Teams extension. To keep Chrome's Energy Saver from freezing the tab on battery, add `outlook.cloud.microsoft` and `outlook.office.com` under Chrome's Settings › Performance › **Always keep these sites active**. When Brainstead says the tab has no mail token issued since Microsoft last turned one down, the extension reloads the tab (not one you're looking at, at most every 20 minutes) so Outlook fetches a fresh one, and hands it over a minute later (1.1.2 or later). Before the reload it drops Outlook's cached mail token from the tab (1.2.3 or later): Microsoft's Continuous Access Evaluation can refuse a token Outlook goes on reusing until it runs out, and a reload alone would bring the same one back. Only the cached mail access token goes; you stay signed in. What the last hand-over did is kept in the extension's storage (`signin-last-handover`), never a token.
 
 ## Use: one thread
 
@@ -101,7 +101,7 @@ Everything in the popup goes through the service worker, and `init()` awaits `ow
 
 Both used to be silent: `owa:get-state` was `void readState().then(respond)` with no rejection path, so `respond` was never called after the listener had already returned `true`; Chrome then closes the channel and rejects the popup's `sendMessage`, which `void init()` swallowed. The popup now catches it and says so, naming the underlying error. `test-harness/test-worker.mjs` covers the "answers even when reading state throws" contract.
 
-To diagnose the worker itself: open the extensions page (`chrome://extensions`, or `edge://extensions`), find this extension, and click **service worker** to open its console. Errors there are the root cause. **Reload** re-registers it.
+If every extension shows **Service worker registration failed. Status code: 3** and Chrome's own `chrome://` pages crash, Chrome has updated itself while running: quit it with ⌘Q and open it again. To diagnose the worker itself: open the extensions page (`chrome://extensions`, or `edge://extensions`), find this extension, and click **service worker** to open its console. Errors there are the root cause. **Reload** re-registers it.
 
 ## When the selectors break
 

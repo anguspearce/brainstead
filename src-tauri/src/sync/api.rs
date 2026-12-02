@@ -112,14 +112,37 @@ fn read(resp: reqwest::blocking::Response, url: &str) -> Result<Value, String> {
     let status = resp.status();
     let host = url.split('/').nth(2).unwrap_or(url);
     if !status.is_success() {
+        // A refused token: Microsoft's reason, from its challenge (D-20261202-01).
+        let why = resp.headers().get("www-authenticate").and_then(|h| h.to_str().ok()).and_then(refusal_reason);
         let detail = resp.text().unwrap_or_default();
         let code = serde_json::from_str::<Value>(&detail).ok().and_then(|v| v["error"]["code"].as_str().map(str::to_string));
-        return Err(match code {
+        return Err(match code.or(why) {
             Some(c) => format!("{host} answered {} ({c})", status.as_u16()),
             None => format!("{host} answered {}", status.as_u16()),
         });
     }
     resp.json().map_err(|e| format!("{host} gave an unreadable answer: {e}"))
+}
+
+/// Why Microsoft refused a token, from a 401's `WWW-Authenticate` challenge: its `error` (and
+/// `error_description` when there is one), said plainly where it's one the sync meets.
+/// `insufficient_claims` is Continuous Access Evaluation asking for a token issued after the
+/// request, which only the page that holds the sign-in can get.
+pub fn refusal_reason(challenge: &str) -> Option<String> {
+    let field = |name: &str| {
+        let at = challenge.find(&format!("{name}=\""))? + name.len() + 2;
+        challenge[at..].split('"').next().map(str::to_string).filter(|v| !v.is_empty())
+    };
+    let error = field("error")?;
+    let plain = match error.as_str() {
+        "insufficient_claims" => "insufficient_claims: Microsoft wants a newer sign-in than the one handed over".to_string(),
+        "invalid_token" => "invalid_token: Microsoft no longer accepts this sign-in".to_string(),
+        _ => error,
+    };
+    Some(match field("error_description") {
+        Some(d) => format!("{plain}; {d}"),
+        None => plain,
+    })
 }
 
 /// A picture from Teams' picture store (a chat's pasted picture), with its content type, read with the
@@ -187,4 +210,22 @@ fn skype_token(client: &Client, spaces: &str) -> Result<String, String> {
     let lasts = body["tokens"]["expiresIn"].as_i64().unwrap_or(3600).clamp(600, 24 * 3600);
     *SKYPE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Skype { from: fp, token: token.clone(), until: now + lasts - 300 });
     Ok(token)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_why_microsoft_refused() {
+        let cae = r#"Bearer client_id="00000002-0000-0ff1-ce00-000000000000", authorization_uri="https://login.microsoftonline.com/common/oauth2/authorize", error="insufficient_claims", claims="eyJ9""#;
+        assert_eq!(refusal_reason(cae).unwrap(), "insufficient_claims: Microsoft wants a newer sign-in than the one handed over");
+        assert_eq!(
+            refusal_reason(r#"Bearer error="invalid_token", error_description="The token is expired""#).unwrap(),
+            "invalid_token: Microsoft no longer accepts this sign-in; The token is expired"
+        );
+        assert_eq!(refusal_reason(r#"Bearer error="other_thing""#).unwrap(), "other_thing");
+        assert_eq!(refusal_reason(r#"Bearer realm="x""#), None);
+        assert_eq!(refusal_reason(r#"Bearer error="""#), None);
+    }
 }
