@@ -1547,8 +1547,8 @@ export const api = {
   /** Prints the main window's page (its @media print styles) to a PDF at `dest`, with `footer`
    *  (the title) and page numbers along the bottom of every page. */
   /** `forcedBreaks`: the page was given forced page breaks (split tables), so a blank last page goes. */
-  exportPdf: (dest: string, footer: string | null = null, forcedBreaks = false) =>
-    invoke<void>("export_pdf", { dest, footer, forcedBreaks }),
+  exportPdf: (dest: string, footer: string | null = null, forcedBreaks = false, replace = true) =>
+    invoke<void>("export_pdf", { dest, footer, forcedBreaks, replace }),
   /** Whether a note is open, so the Note menu's items apply. */
   menuNoteOpen: (open: boolean) => invoke<void>("menu_note_open", { open }),
   /** A Note menu item was chosen: its id, as `note:save`. */

@@ -71,6 +71,9 @@ import {
   STATUS_LABEL,
 } from "./gtd";
 import { askEdit } from "./notes/dialogs";
+import { printPdf } from "./notes/actions";
+import { features } from "./features";
+import { downloadDir, join } from "@tauri-apps/api/path";
 import { captureStamp, prepareCapture } from "./Capture";
 import { bandOf, inboxRows, taskLine, unclarified } from "./Inbox";
 import {
@@ -3385,6 +3388,7 @@ const ACTIONS: Record<string, (a: Args, r: McpRequest) => Promise<unknown>> = {
   settings: settingsTool,
   "sources.import": importSources,
   open: openApp,
+  "note.export_pdf": exportPdfTool,
   fix_name: fixName,
   trash: trash,
   bookmarks: bookmarks,
@@ -4434,6 +4438,55 @@ function helpView(want: string): { view: HelpView; title: string } {
 
 /** open: the window to the front, on a screen, a Settings pane, a note or a search; or an image
  *  full size over it, as a click on one in a note shows it. */
+/** Waits until the window shows `path` drawn, its query blocks answered and nothing more drawing for a
+ *  moment; null when it doesn't (the unsaved-changes question is up, or it failed to open). */
+async function rendered(path: string, ms = 20_000): Promise<HTMLElement | null> {
+  const end = Date.now() + ms;
+  let last = "";
+  let still = 0;
+  while (Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 150));
+    const here = place.get().place;
+    const el = [...document.querySelectorAll<HTMLElement>("[data-rendered-path]")].find((e) => e.dataset.renderedPath === path);
+    if (here.screen !== "doc" || here.path !== path || !el) continue;
+    const loading = [...el.querySelectorAll(".tqmsg")].some((m) => m.textContent?.includes("Loading"));
+    const now = `${el.innerHTML.length}`;
+    still = !loading && now === last ? still + 1 : 0;
+    last = now;
+    if (still >= 3) return el;
+  }
+  return null;
+}
+
+/** export_pdf: the Note menu's Export PDF…, to a path rather than the save dialog. */
+async function exportPdfTool(a: Args): Promise<string> {
+  if (!features.get().exportPdf) throw new Error("Export PDF isn't available on this computer.");
+  const page = str(a, "page")?.trim();
+  if (!page) throw new Error("Give page: the note, wiki page or source to export.");
+  const [path] = await api.linksResolve([page.replace(/^\[\[|\]\]$/g, "")]);
+  if (!path) throw new Error(`There's no page called ${page}.`);
+  // As the Note menu offers it: on a note or page Brainstead draws, not a PDF or Office file shown as it is.
+  if (!/\.(md|txt)$/i.test(path))
+    throw new Error(`${path} isn't a note or page: Export PDF prints notes, wiki pages and sources Brainstead draws.`);
+  const title = pageName(path);
+  const to = str(a, "to")?.trim();
+  if (to && !/^(\/|[A-Za-z]:[\\/]|\\\\)/.test(to)) throw new Error("to must be an absolute path: a .pdf file or a folder.");
+  const name = `${title.replace(/[\\/:*?"<>|]/g, "-")}.pdf`;
+  const dest = !to ? await join(await downloadDir(), name) : /\.pdf$/i.test(to) ? to : await join(to, name);
+  const vault = (settings.get().vaultPath ?? "").replace(/[\\/]+$/, "");
+  const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+  if (vault && norm(dest).startsWith(norm(vault) + "/"))
+    throw new Error("A PDF isn't saved inside the vault: give a path outside it, or leave to out for the Downloads folder.");
+  await invoke("main_show", { screen: null });
+  nav.go({ screen: "doc", path });
+  if (!(await rendered(path)))
+    throw new Error(
+      `${title} didn't open in Brainstead's window, so nothing was exported: the note open there may have unsaved changes waiting for the user's answer.`,
+    );
+  await printPdf(title, dest, a.replace === true);
+  return `Exported ${title} as a PDF to ${dest}. Brainstead's window shows the page.`;
+}
+
 async function openApp(a: Args): Promise<string> {
   const image = str(a, "image")?.trim();
   if (image) {

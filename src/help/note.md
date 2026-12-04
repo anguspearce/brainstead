@@ -78,7 +78,7 @@ Text size sets document text from 12 to 24 px for every note. `⌘=` and `⌘-` 
 ## Rename, copy, export and more
 Rename edits the type, title and date, and shows the new filename and every link it will change; click **Rename & update links**. The note stays in its folder, and a message offers **Undo** (or press `⌘Z`). Links that spell part of the note's path, such as `[[entities/Orbit App]]` or `[[../entities/Orbit App]]`, change too. A rename never replaces a file: if one already has the new name, it's refused.
 
-**Export PDF…** (`⌘P`) saves a light PDF in the note's look, images included, with the title and page numbers in the footer. **Copy rich text** pastes formatted into email or a document. **Move to the Trash** is on the ⋯ menu and the Note menu, with Undo.
+**Export PDF…** (`⌘P`) saves a light PDF in the note's look, images included, with the title and page numbers in the footer. An assistant can export one too when you ask (its `export_pdf` tool): Brainstead opens the page in its window and saves the PDF to your Downloads folder, or where you say. **Copy rich text** pastes formatted into email or a document. **Move to the Trash** is on the ⋯ menu and the Note menu, with Undo.
 
 ## Focus mode
 Press `⌘.` (or **Focus mode** on ⋯, or **Focus Mode** on the Note menu) to give the page the whole window: the sidebar, side pane and details go, the text is centred a size larger, and the top bar keeps only the title, Read aloud, Text size and **Exit focus**. All three modes work. `Esc`, `⌘.` again, or another screen leaves it.

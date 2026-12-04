@@ -861,6 +861,7 @@ export function DocScreen() {
                   {readingHere && shown === "read" && <SpeakLayer wrap={speakWrap} blocks={speechRef} />}
                   <div
                     ref={readEl}
+                    data-rendered-path={s.path}
                     className={shown !== "read" ? "doc-print" : h1RepeatsTitle(liveText ?? doc.content, s.title) ? "hide-h1" : undefined}
                   >
                     <Markdown

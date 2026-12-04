@@ -932,6 +932,13 @@ pub fn tools() -> Vec<Value> {
                 "content": {"type": "string", "description": "The whole template: properties, headings and Templater tags as the vault's other templates have them."},
                 "reason": reason
             }), &["name", "content"])),
+        tool("export_pdf", "Export PDF", Change,
+            "Exports a note, wiki page or source as a PDF, as the Note menu's Export PDF… does (needs the app): Brainstead opens it in its window and prints it as it's shown there, its look, pictures and query results with it, to a file outside the vault. Only when the user asks for a PDF. The window is left on the page.",
+            schema(json!({
+                "page": page,
+                "to": {"type": "string", "description": "Where to save it: an absolute path ending .pdf, or a folder to save it in as <title>.pdf. The Downloads folder when left out. Never inside the vault."},
+                "replace": {"type": "boolean", "description": "true replaces a file already there; it's refused otherwise."}
+            }), &["page"])),
         tool("open", "Open Brainstead", Read,
             "Opens Brainstead (starting it when it isn't running) and brings its window to the front, on a screen, a Settings pane, a note or a search when given, with the help drawer open beside it when help is given; it changes nothing. meeting (Meeting note from a transcript) opens on transcript when given, reply (Draft a reply) on thread, doc_check (Check a document) on document, ready for the user to go on there; edit opens the page in Edit; graph with page opens Graph around that page; focus opens the page (or the one showing) in focus mode, as ⌘. does; image shows an image full size over the window, as a click on one in a note does. Only when the user asks to see something.",
             schema(json!({
@@ -1440,6 +1447,8 @@ fn call(ctx: &Ctx, name: &str, args: Value) -> Result<Out, CallError> {
         "activity" => act("activity", obj),
         "sync_activity" => act("sync_activity", obj),
         "graph" => act("graph", obj),
+        "export_pdf" if unwatched => Err(CallError::Tool("Exporting a PDF opens the page in Brainstead's window, so it's only for when the user is there and asks for it, not in an unattended session.".into())),
+        "export_pdf" => act("note.export_pdf", obj),
         "open" => act("open", obj),
         "capture_extensions" => act("capture.status", obj),
         "teams_sync" => act("sync", obj),

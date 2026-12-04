@@ -455,10 +455,23 @@ pub async fn copy_rich(app: AppHandle, html: String, text: String) -> Result<(),
     .map_err(|e| e.to_string())?
 }
 
-/// Prints the main window's page to a PDF at `dest` (from the save dialog), and waits for it.
+/// Prints the main window's page to a PDF at `dest` (from the save dialog, or the MCP's export_pdf),
+/// and waits for it. `replace` false refuses a file already there.
 #[tauri::command]
-pub async fn export_pdf(app: AppHandle, dest: String, footer: Option<String>, forced_breaks: Option<bool>) -> Result<(), String> {
+pub async fn export_pdf(
+    app: AppHandle,
+    dest: String,
+    footer: Option<String>,
+    forced_breaks: Option<bool>,
+    replace: Option<bool>,
+) -> Result<(), String> {
     let dest = PathBuf::from(dest);
+    if dest.exists() && replace == Some(false) {
+        return Err(format!("There's already a file at {}.", dest.display()));
+    }
+    if dest.parent().is_some_and(|d| !d.as_os_str().is_empty() && !d.is_dir()) {
+        return Err(format!("There's no folder {}.", dest.parent().unwrap().display()));
+    }
     if dest.exists() {
         std::fs::remove_file(&dest).map_err(|e| e.to_string())?;
     }

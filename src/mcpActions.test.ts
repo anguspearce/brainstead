@@ -17,6 +17,10 @@ vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (p: string) => p,
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+vi.mock("@tauri-apps/api/path", () => ({
+  downloadDir: async () => "/Users/maya/Downloads",
+  join: async (...p: string[]) => p.join("/"),
+}));
 // Interface size zooms the window itself (src/interfaceSize.ts); here there is none.
 vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => ({ setZoom: vi.fn(async () => {}) }) }));
 
@@ -1580,6 +1584,28 @@ describe("MCP actions", () => {
       expect(await run("open", { page: "[[Orbit App]]" })).toBe("Brainstead is open on Orbit App.");
       answers.links_resolve = () => [null];
       await expect(run("open", { page: "Nowhere" })).rejects.toThrow(/no page called Nowhere/);
+    });
+
+    it("exports a page as a PDF, as the Note menu's Export PDF does", async () => {
+      settings.update({ vaultPath: "/v" });
+      answers.links_resolve = () => ["wiki/entities/Orbit App.md"];
+      await expect(run("note.export_pdf", { page: "Orbit App", to: "pdfs" })).rejects.toThrow(/absolute path/);
+      await expect(run("note.export_pdf", { page: "Orbit App", to: "/v/wiki" })).rejects.toThrow(/isn't saved inside the vault/);
+      // The page drawn in the window, as Doc draws it.
+      const el = document.createElement("div");
+      el.dataset.renderedPath = "wiki/entities/Orbit App.md";
+      el.innerHTML = "<p>Orbit App is a launch.</p>";
+      document.body.append(el);
+      calls.length = 0;
+      expect(await run("note.export_pdf", { page: "Orbit App" })).toBe(
+        "Exported Orbit App as a PDF to /Users/maya/Downloads/Orbit App.pdf. Brainstead's window shows the page.",
+      );
+      expect(calls.find(([c]) => c === "export_pdf")![1]).toMatchObject({ dest: "/Users/maya/Downloads/Orbit App.pdf", replace: false });
+      expect(await run("note.export_pdf", { page: "Orbit App", to: "/tmp/out.pdf", replace: true })).toMatch(/to \/tmp\/out.pdf\./);
+      expect(calls.filter(([c]) => c === "export_pdf").at(-1)![1]).toMatchObject({ dest: "/tmp/out.pdf", replace: true });
+      el.remove();
+      answers.links_resolve = () => ["sources/report.pdf"];
+      await expect(run("note.export_pdf", { page: "report.pdf" })).rejects.toThrow(/isn't a note or page/);
     });
 
     it("shows an image full size, as a click on it does", async () => {

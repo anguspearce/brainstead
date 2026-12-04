@@ -69,24 +69,32 @@ export function pdfFooter(title: string): () => void {
 /** A CSS string literal of `s`. */
 const cssString = (s: string) => `"${s.replace(/[\\"]/g, "\\$&").replace(/\n/g, " ")}"`;
 
-/** Asks where to save, then prints the window's document (its print styles) to a PDF there. */
-export async function exportPdf(title: string): Promise<void> {
-  if (!features.get().exportPdf) return toast("Export as PDF isn't available on this computer", undefined, "bad");
-  const dest = await save({ defaultPath: `${title}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
-  if (!dest) return;
+/** Prints the window's document (its print styles) to a PDF at `dest`, as Export PDF does; throws
+ *  when it fails. `replace` false refuses a file already there (the save dialog has asked). */
+export async function printPdf(title: string, dest: string, replace = true): Promise<void> {
   // Long tables repeat their header on each page (WebKit's print doesn't): split for the print,
   // put back after. WebView2's Chromium repeats it itself, and draws the footer from the page's
   // print style, where the Mac stamps it on afterwards.
   const { restore, forced } = isWindows ? { restore: pdfFooter(title), forced: false } : splitTablesForPrint();
-  toast("Exporting as PDF…");
   try {
     await loadImagesForPrint();
-    await api.exportPdf(dest, isWindows ? null : title, forced);
+    await api.exportPdf(dest, isWindows ? null : title, forced, replace);
+  } finally {
+    restore();
+  }
+}
+
+/** Asks where to save, then prints the window's document to a PDF there. */
+export async function exportPdf(title: string): Promise<void> {
+  if (!features.get().exportPdf) return toast("Export as PDF isn't available on this computer", undefined, "bad");
+  const dest = await save({ defaultPath: `${title}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+  if (!dest) return;
+  toast("Exporting as PDF…");
+  try {
+    await printPdf(title, dest);
     toast("Exported as PDF", { label: "Show", run: () => void api.reveal(dest).catch(() => {}) });
   } catch (e) {
     toast(errText(e), undefined, "bad");
-  } finally {
-    restore();
   }
 }
 
