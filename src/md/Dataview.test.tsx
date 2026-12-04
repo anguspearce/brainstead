@@ -2,7 +2,7 @@
 // See LICENSE for the full text.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DvRawPage } from "../api";
 
@@ -104,6 +104,22 @@ describe("dataview blocks", () => {
     await waitFor(() => expect([...container.querySelectorAll(".dvjs td")].map((c) => c.textContent)).toEqual(["Dune", "Frank Herbert"]));
     await waitFor(() => expect(container.querySelector(".dvjs p")?.textContent).toBe("Dune"));
     await waitFor(() => expect([...container.querySelectorAll(".dvjs li")].map((c) => c.textContent)).toEqual(["2", "4"]));
+  });
+  it("keeps a script's output on screen while it reruns for a change in the vault", async () => {
+    const { vaultVersion } = await import("../state");
+    const { container } = md(
+      '```dataviewjs\nawait new Promise((r) => setTimeout(r, 30));\ndv.table(["Name"], dv.pages("#book").map(b => [b.file.link]));\n```',
+    );
+    await waitFor(() => expect(container.querySelector(".dvjs td")?.textContent).toBe("Dune"));
+    const before = container.querySelector(".dvjs > div");
+    act(() => vaultVersion.set({ n: vaultVersion.get().n + 1, changes: { changed: ["sources/Email from Maya.md"], removed: [] } }));
+    // While the rerun waits, the old table is still there.
+    await new Promise((r) => setTimeout(r, 10));
+    expect(container.querySelector(".dvjs td")?.textContent).toBe("Dune");
+    // Then the new one takes its place, alone.
+    await waitFor(() => expect(container.querySelector(".dvjs > div")).not.toBe(before));
+    expect(container.querySelectorAll(".dvjs table")).toHaveLength(1);
+    expect(container.querySelector(".dvjs td")?.textContent).toBe("Dune");
   });
   it("says app isn't available to scripts", async () => {
     const { container } = md("```dataviewjs\napp.vault.getFiles();\n```");

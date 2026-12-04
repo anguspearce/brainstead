@@ -69,6 +69,13 @@ import { PANES } from "./panes";
 
 const isMarkdown = (p: string) => /\.(md|txt)$/i.test(p);
 const editable = (s: FileSummary) => isMarkdown(s.path) && s.layer !== "source";
+/** Whether a fresh read of a note says all the last one did: its bytes, and what links to it. */
+const sameDoc = (a: Doc, b: Doc) =>
+  a.version === b.version &&
+  a.content === b.content &&
+  a.root === b.root &&
+  a.readOnly === b.readOnly &&
+  JSON.stringify(a.meta) === JSON.stringify(b.meta);
 
 export type DocMode = EditorMode | "read";
 /** How a note opens: in View, or as a screenshot scene says (src/scene.ts). */
@@ -121,7 +128,9 @@ export function DocScreen() {
       .docRead(path)
       .then((d) => {
         if (!live) return;
-        setDoc(d);
+        // The same note as before (a change elsewhere in the vault, a sync writing): kept as it is, so
+        // the page isn't drawn afresh and doesn't jump while you read or type.
+        setDoc((was) => (was && sameDoc(was, d) ? was : d));
         noteOpened(d.meta.summary.path, d.meta.summary.title);
       })
       .catch((e) => live && setErr(String(e)));

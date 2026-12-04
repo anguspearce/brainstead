@@ -323,28 +323,53 @@ function makeRenderer(roots: Root[], run: { live: boolean } = { live: true }): R
   };
 }
 
+/** Unmounts a script's React roots after this render, as React asks. */
+function unmountLater(roots: Root[]) {
+  const rs = roots.splice(0);
+  if (rs.length) queueMicrotask(() => rs.forEach((r) => r.unmount()));
+}
+
 /** A `dataviewjs` block. */
 function JsBlock({ src, path }: { src: string; path: string }) {
   const { set, err } = usePages();
   const box = useRef<HTMLDivElement>(null);
+  /** What's on screen: the last run's box and its React roots, kept until the next run has drawn. */
+  const shown = useRef<{ out: HTMLElement; roots: Root[] } | null>(null);
   useEffect(() => {
     const el = box.current;
     if (!el || !set) return;
     const roots: Root[] = [];
     const run = { live: true };
-    // Each run draws into its own box, taken away when the block reruns, so a slow earlier run
-    // can't add its output beside the new one.
+    // Each run draws into its own box, so a slow earlier run can't add its output beside the new one.
+    // The first draws in place; a rerun (the vault changed: a sync writing) draws off screen and takes
+    // the old output's place once it's done, so the note doesn't shrink and jump back on each change.
     const out = document.createElement("div");
-    el.replaceChildren(out);
-    void runScript(src, { set, selfPath: path, container: out, render: makeRenderer(roots, run) }, undefined);
+    const swap = () => {
+      if (!run.live) return;
+      const was = shown.current;
+      shown.current = { out, roots };
+      if (was?.out !== out) el.replaceChildren(out);
+      if (was && was.out !== out) unmountLater(was.roots);
+    };
+    if (!shown.current) swap();
+    void runScript(src, { set, selfPath: path, container: out, render: makeRenderer(roots, run) }, undefined).finally(() =>
+      // The script's React parts draw a moment after it returns.
+      (window.requestAnimationFrame ?? ((f: () => void) => setTimeout(f, 0)))(swap),
+    );
     return () => {
       run.live = false;
-      out.remove();
-      // Unmount after this render, as React asks.
-      const rs = roots.splice(0);
-      queueMicrotask(() => rs.forEach((r) => r.unmount()));
+      if (shown.current?.out !== out) unmountLater(roots.splice(0));
     };
   }, [set, src, path]);
+  // The block going: what it shows goes with it.
+  useEffect(
+    () => () => {
+      const was = shown.current;
+      shown.current = null;
+      if (was) unmountLater(was.roots);
+    },
+    [],
+  );
   return (
     <div className="tq dv">
       <div className="tqhead">
