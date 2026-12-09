@@ -3277,7 +3277,7 @@ describe("MCP actions", () => {
     it("gives each task's reference keys and links, and each project's, as the screens draw them", async () => {
       settings.update({ referenceLinks: [{ prefix: "ORBIT-", url: "https://tickets.example.com/browse/{key}" }] });
       onTestFinished(() => settings.update({ referenceLinks: [] }));
-      answers.tasks_notes = answers.tasks_all = () => [
+      answers.tasks_notes = () => [
         row({
           // The id and the block id aren't drawn in the row's words, so their keys aren't links.
           text: "Ship ORBIT-12 after [the spec](https://example.com/spec) and XORBIT-9 \u{1F194} ORBIT-30 ^ORBIT-31",
@@ -3287,6 +3287,8 @@ describe("MCP actions", () => {
         row({ line: 3, text: "Chase ORBIT-14 #waiting-for", tags: ["waiting-for"], project: "Project. Orbit.md", projectStatus: "active" }),
         row({ line: 4, text: "No keys here" }),
       ];
+      // A task quoted in a wiki page isn't the project's on its page, so its key isn't a reference.
+      answers.tasks_all = () => [row({ path: "wiki/Orbit App.md", text: "Quoted ORBIT-77", project: "Project. Orbit.md" })];
       answers.inbox_list = () => [];
       const tasks = (await data("tasks.list", { view: "all" })).items as { text: string; refs: { key: string; url: string }[] }[];
       expect(tasks.map((t) => t.refs)).toEqual([
@@ -3310,24 +3312,37 @@ describe("MCP actions", () => {
           done: 0,
           lastTouched: Date.now(),
           links: [],
+          // A document's properties count too, under its title.
+          documents: [
+            {
+              path: "Tracker. Rollout.md",
+              title: "Rollout",
+              type: "Tracker",
+              summary: null,
+              mtime: 0,
+              currentState: null,
+              propertyText: ["ORBIT-12", "ORBIT-20"],
+            },
+          ],
           propertyText: ["ORBIT-9"],
         },
       ];
       const items = (await data("projects.list")).items as { references: { key: string; url: string; from: string[] }[] }[];
       expect(items[0].references.map((r) => [r.key, r.from])).toEqual([
         ["ORBIT-9", ["Project note"]],
-        ["ORBIT-12", ["Next action"]],
+        ["ORBIT-12", ["Rollout", "Next action"]],
+        ["ORBIT-20", ["Rollout"]],
         ["the spec", ["Next action"]],
         ["ORBIT-14", ["Waiting for"]],
       ]);
       expect(items[0].references[0].url).toBe("https://tickets.example.com/browse/ORBIT-9");
       expect((await run("projects.list", { detail: true })) as string).toContain(
-        "\n  - Reference ORBIT-12 · https://tickets.example.com/browse/ORBIT-12 · Next action",
+        "\n  - Reference ORBIT-12 · https://tickets.example.com/browse/ORBIT-12 · Rollout, Next action",
       );
     });
 
     it("gives no refs or references, and reads no tasks for them, with no Reference links pattern set", async () => {
-      answers.tasks_notes = answers.tasks_all = () => [row({ text: "Ship ORBIT-12 and [the spec](https://example.com/spec)", project: "Project. Orbit.md" })];
+      answers.tasks_notes = () => [row({ text: "Ship ORBIT-12 and [the spec](https://example.com/spec)", project: "Project. Orbit.md" })];
       answers.inbox_list = () => [];
       const task = ((await data("tasks.list", { view: "all" })).items as Record<string, unknown>[])[0];
       expect("refs" in task).toBe(false);
@@ -3350,14 +3365,14 @@ describe("MCP actions", () => {
       calls.length = 0;
       const items = (await data("projects.list", { detail: true })).items as Record<string, unknown>[];
       expect("references" in items[0]).toBe(false);
-      expect(calls.some(([c]) => c === "tasks_all")).toBe(false);
+      expect(calls.some(([c]) => c === "tasks_notes" || c === "tasks_all")).toBe(false);
       expect((await run("projects.list", { detail: true })) as string).not.toContain("Reference");
     });
 
     it("says so when the tasks for a project's references can't be read", async () => {
       settings.update({ referenceLinks: [{ prefix: "ORBIT-", url: "https://tickets.example.com/browse/{key}" }] });
       onTestFinished(() => settings.update({ referenceLinks: [] }));
-      answers.tasks_all = () => {
+      answers.tasks_notes = () => {
         throw new Error("the index is busy");
       };
       answers.projects_list = () => [

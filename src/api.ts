@@ -639,6 +639,8 @@ export interface ProjectDoc {
   mtime: number;
   /** A tracker's `## Current state` text, as the index read it (core pageshape). */
   currentState: string | null;
+  /** The text in its properties, as ProjectRow's. */
+  propertyText?: string[];
 }
 
 /** Something to clarify: a Scratchpad block or a To Do `#### Other` task. */

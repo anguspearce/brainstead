@@ -1009,6 +1009,10 @@ fn reference_links_are_in_the_task_and_project_listings() {
     let projects = tools.iter().find(|t| t["name"] == "list_projects").unwrap();
     assert!(projects["description"].as_str().unwrap().contains("references, as its page's Tickets and links card shows them"));
     assert!(projects["description"].as_str().unwrap().contains("with or without detail"));
+    // A project's member notes count for them, and both the description and the field say so.
+    assert!(projects["description"].as_str().unwrap().contains("in a member note's properties"));
+    assert!(references["description"].as_str().unwrap().contains("its member notes' properties"));
+    assert!(references["items"]["properties"]["from"]["description"].as_str().unwrap().contains("a member note's title"));
 }
 
 #[test]

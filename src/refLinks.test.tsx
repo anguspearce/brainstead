@@ -18,7 +18,8 @@ import { RefLinksSettings } from "./RefLinksSettings";
 import { ReferencesCard, RefsCard } from "./notes/SideCards";
 import { PropValue } from "./Doc";
 import { DvText } from "./md/dataview/DvText";
-import { gatherRefs } from "./md/refUses";
+import type { ProjectRow, TaskRow } from "./api";
+import { gatherRefs, projectRefs } from "./md/refUses";
 import { collectRefs } from "./md/refs";
 import { settings } from "./store";
 
@@ -87,6 +88,63 @@ describe("the References and Tickets and links cards", () => {
   it("are not drawn with nothing to list", () => {
     const { container } = render(<RefsCard title="References" uses={[]} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it("gather a project's keys from its note, its documents by title and its open tasks", () => {
+    const doc = (title: string, type: string, propertyText?: string[]) => ({
+      path: `${type}. ${title}.md`,
+      title,
+      type,
+      summary: null,
+      mtime: 0,
+      currentState: null,
+      propertyText,
+    });
+    const project: ProjectRow = {
+      name: "Orbit",
+      path: "Project. Orbit.md",
+      status: "active",
+      area: null,
+      outcome: null,
+      next: 1,
+      waiting: 0,
+      someday: 0,
+      done: 0,
+      lastTouched: 0,
+      links: [],
+      propertyText: ["ORBIT-9"],
+      // A document read before it carried its properties' text adds nothing.
+      documents: [doc("Rollout", "Tracker", ["ORBIT-9", "ORBIT-12", "Stage 2 of ORBIT-20"]), doc("Comms", "Plan")],
+    };
+    const task: TaskRow = {
+      path: "Tracker. Rollout.md",
+      title: "Rollout",
+      line: 4,
+      lineText: "- [ ] Ship ORBIT-12",
+      text: "Ship ORBIT-12",
+      done: false,
+      due: null,
+      scheduled: null,
+      start: null,
+      doneOn: null,
+      created: null,
+      rank: null,
+      tags: [],
+      heading: null,
+      project: "Project. Orbit.md",
+    };
+    const uses = projectRefs(project, [task], [ORBIT]);
+    expect(uses.map((u) => [u.key, u.from.map((f) => f.where)])).toEqual([
+      ["ORBIT-9", ["Project note", "Rollout"]],
+      ["ORBIT-12", ["Rollout", "Next action"]],
+      ["ORBIT-20", ["Rollout"]],
+    ]);
+    render(<RefsCard title="Tickets and links" uses={uses} />);
+    expect(screen.getByText("Tickets and links · 3")).toBeTruthy();
+    expect(screen.getByText("Project note, Rollout")).toBeTruthy();
+    expect(screen.getByText("Rollout, Next action")).toBeTruthy();
+    // With no pattern set there is nothing, whatever the documents hold.
+    expect(projectRefs(project, [task], [])).toEqual([]);
   });
 });
 

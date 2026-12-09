@@ -3389,14 +3389,15 @@ const ACTIONS: Record<string, (a: Args, r: McpRequest) => Promise<unknown>> = {
   "item.update": updateItem,
   "projects.list": async (a) => {
     const projects = orderedProjects(await api.projectsList());
-    // The keys and links each project's properties and open tasks hold, as its page's Tickets and
-    // links card: only once a Reference links pattern is set, and then the tasks are read.
+    // The keys and links each project's properties, documents and open tasks hold, as its page's
+    // Tickets and links card: only once a Reference links pattern is set, and then the tasks are
+    // read, the notes' only, as the page reads them.
     const patterns = refPatterns();
     let tasks: TaskRow[] = [];
     let failed = "";
     if (patterns.length) {
       try {
-        tasks = (await api.tasksAll()) ?? [];
+        tasks = (await api.tasksNotes()) ?? [];
       } catch (e) {
         failed = e instanceof Error ? e.message : String(e);
       }

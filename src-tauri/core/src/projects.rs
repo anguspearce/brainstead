@@ -151,6 +151,8 @@ pub struct ProjectDoc {
     pub mtime: i64,
     /// A tracker's Current state text, when it has one.
     pub current_state: Option<String>,
+    /// The text in its properties, as `ProjectRow::property_text`.
+    pub property_text: Vec<String>,
 }
 
 /// The text a note's properties hold: each string value and each string item of a list, in order,
@@ -257,6 +259,7 @@ impl Index {
                         summary: crate::frontmatter::string(&fm, "summary"),
                         mtime: r.get(5)?,
                         current_state: r.get(6)?,
+                        property_text: property_text(&fm),
                     },
                 ))
             })
@@ -404,6 +407,33 @@ mod tests {
             want.sort();
             assert_eq!(got, want, "{name}");
         }
+    }
+
+    #[test]
+    fn member_notes_carry_their_property_text() {
+        let d = tempfile::tempdir().unwrap();
+        let w = |name: &str, text: &str| std::fs::write(d.path().join(name), text).unwrap();
+        w("Project. Orbit.md", "---\nstatus: active\ntickets: ORBIT-9\n---\n\n## Next actions\n");
+        w(
+            "Tracker. Rollout.md",
+            "---\nsummary: Where the rollout stands.\ntickets: [ORBIT-12, ORBIT-14]\nstage: 3\ntags: [ORBIT-99]\naliases: [ORBIT-98]\n---\n\nProject: [[Project. Orbit]]\n",
+        );
+        w("Plan. Comms.md", "Project: [[Project. Orbit]]\n");
+        let mut ix = Index::open_in_memory().unwrap();
+        ix.sync(&Vault::new(d.path().to_path_buf(), vec![])).unwrap();
+        let ps = ix.projects().unwrap();
+        let orbit = ps.iter().find(|p| p.name == "Orbit").unwrap();
+        let sorted = |v: &[String]| {
+            let mut v = v.to_vec();
+            v.sort();
+            v
+        };
+        assert_eq!(sorted(&orbit.property_text), ["ORBIT-9", "active"]);
+        let tracker = orbit.documents.iter().find(|d| d.kind.as_deref() == Some("Tracker")).unwrap();
+        // The same rule as the project note's: text values and the items of a list, not a number, a tag or an alias.
+        assert_eq!(sorted(&tracker.property_text), ["ORBIT-12", "ORBIT-14", "Where the rollout stands."]);
+        let plan = orbit.documents.iter().find(|d| d.kind.as_deref() == Some("Plan")).unwrap();
+        assert!(plan.property_text.is_empty());
     }
 
     #[test]

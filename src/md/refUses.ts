@@ -69,8 +69,9 @@ export function noteRefs(
   ]);
 }
 
-/** The references of a project: its note's properties, and its open tasks by the list they are on.
- *  Every task is in `tasks`; the project's own are picked from it. Nothing with no pattern set. */
+/** The references of a project: its note's properties, each of its documents' properties under the
+ *  document's title, and its open tasks by the list they are on. Every task is in `tasks`; the
+ *  project's own are picked from it. Nothing with no pattern set. */
 export function projectRefs(p: ProjectRow, tasks: readonly TaskRow[], patterns: readonly RefPattern[]): RefUse[] {
   if (!patterns.length) return [];
   const t = projectTasks([...tasks], p.path);
@@ -78,6 +79,7 @@ export function projectRefs(p: ProjectRow, tasks: readonly TaskRow[], patterns: 
   const list = (rows: TaskRow[]) => rows.map((x) => rowRefs(x, patterns));
   return gatherRefs([
     { where: "Project note", values: props(p.propertyText) },
+    ...(p.documents ?? []).map((d) => ({ where: d.title, values: props(d.propertyText) })),
     { where: "Next action", values: list(t.next) },
     { where: "Waiting for", values: list(t.waiting) },
     { where: "Someday / maybe", values: list(t.someday) },
