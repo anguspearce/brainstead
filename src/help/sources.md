@@ -35,6 +35,8 @@ Markdown, text, PDF, Word, PowerPoint and Excel files and images (not SVG) can b
 
 Ingests run one at a time, oldest source first, so a newer source has the last word on a page. A day of a Teams or Slack chat that an ingest finds nothing in (no news for the wiki, no action or decision) is moved to the Trash afterwards, listed in [Changes](app:review) where Revert puts it back; emails, documents and transcripts stay. Quitting or restarting Brainstead doesn't lose the ones waiting: they carry on at the next start. One that was in the middle of making its changes is stopped instead, so nothing is made twice; ingest it again to finish it.
 
+A real document also gets a summary page in the wiki, named `Summary. ` and the source's name, so a link to the source's name still reaches the source. A source that already has a summary doesn't get a second one: Brainstead looks for a summary page that cites the source in its `sources:`, whatever the page is called, so older summaries (named like their source) and a renamed source's summary count.
+
 The AI drafts changes to the wiki pages the source mentions, and every quote is checked against the source. What the source adds goes in as:
 
 - a dated entry in the page's Timeline, newest first, naming the source (ingesting the source again replaces its entry);

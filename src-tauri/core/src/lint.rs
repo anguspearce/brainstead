@@ -631,8 +631,9 @@ fn run_with(root: &Path, today: NaiveDate, dismissed: &HashSet<String>, zone: Zo
 
     // Initiatives' actions and decisions (D-20261118-08): lines that don't read, and quotes that
     // aren't in the note or source they cite (only those Brainstead has the text of: markdown).
-    // By name, every file of it: a source and its summary page share one (an email thread and
-    // wiki/summaries/ of the same name), and the quote is in the source.
+    // By name, every file of it: a source and a summary page made before the `Summary. ` prefix
+    // (`ingest::SUMMARY_PREFIX`) share one (an email thread and wiki/summaries/ of the same name),
+    // and the quote is in the source.
     let mut texts: HashMap<String, Vec<&String>> = HashMap::new();
     for (f, t) in md.iter() {
         texts.entry(lint_key(stem(name_of(&f.rel)))).or_default().push(t);
@@ -650,8 +651,9 @@ fn run_with(root: &Path, today: NaiveDate, dismissed: &HashSet<String>, zone: Zo
         for (what, quotes) in quoted {
             for q in quotes {
                 let target = q.source.split('#').next().unwrap_or("").trim();
-                // A PDF, Office file or picture: its own text isn't here (only its summary page,
-                // which shares its name), so the quote can't be checked against it.
+                // A PDF, Office file or picture: its own text isn't here (at most its summary
+                // page, which shares its name when made before the `Summary. ` prefix), so the
+                // quote can't be checked against it.
                 // Any file but a note: a real extension (letters and digits, no spaces: "Mail. Pricing"
                 // has none), other than .md.
                 let ext = target

@@ -278,7 +278,7 @@ fn ingest_once(s: &Scenario, root: &Path, model: &str, seen: Option<&std::collec
     let read = |r: &str| std::fs::read_to_string(root.join(r)).ok();
     let resolve =
         |n: &str| m.iter().find(|x| brainstead_core::lint::stem(brainstead_core::lint::name_of(&x.page)) == n).map(|x| x.page.clone());
-    let planned = ingest::plan(&src, &answer, read, resolve, "2026-10-02", ingest::page_budget(pages.len()));
+    let planned = ingest::plan(&src, &answer, read, resolve, &ingest::SummaryCheck::NONE, "2026-10-02", ingest::page_budget(pages.len()));
     let (planned, dropped) = ingest::plan_tracking(&src, &answer, &tracking, read, "eval", "2026-10-02", planned);
     Ok((src, planned, dropped, prompt))
 }
