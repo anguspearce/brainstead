@@ -163,3 +163,24 @@ describe("the Tasks screen's Sort", () => {
     expect(order()).toEqual(["Call Maya", "Draft the invite", "Book the venue", "Water the plants"]);
   });
 });
+
+describe("a Tasks list grouped by priority", () => {
+  it("folds a priority band, remembered apart from the other groupings, and sorts inside a folded grouping", async () => {
+    await screenWithTasks();
+    fireEvent.click(screen.getByRole("radio", { name: "Priority" }));
+    expect(band(/^Highest$/).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(band(/^Highest$/));
+    expect(band(/^Highest$/).getAttribute("aria-expanded")).toBe("false");
+    expect(order()).toEqual(["Draft the invite", "Book the venue", "Water the plants"]);
+    expect(settings.get().viewMemory?.["tasks:folded:priority"]).toEqual(["highest"]);
+    // Collapse all folds the rest, the band of tasks with no priority among them.
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(order()).toEqual([]);
+    expect(band(/^No priority$/).getAttribute("aria-expanded")).toBe("false");
+    // Another grouping has its own folds, and Sort orders the rows in its open groups.
+    fireEvent.click(screen.getByRole("radio", { name: "Due" }));
+    expect(band(/No due date/).getAttribute("aria-expanded")).toBe("true");
+    sortBy("priority");
+    expect(order()).toEqual(["Call Maya", "Draft the invite", "Book the venue", "Water the plants"]);
+  });
+});
