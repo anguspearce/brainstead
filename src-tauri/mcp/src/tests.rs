@@ -481,6 +481,45 @@ fn edit_page_changes_a_note() {
 }
 
 #[test]
+fn write_current_state_writes_a_trackers_state() {
+    let f = fixture();
+    let rel = "Tracker. Orbit rollout.md";
+    std::fs::write(
+        f.ctx.vault().join(rel),
+        "---\nupdated: 2026-09-01\n---\n\nProject: [[Project. Orbit App launch]]\n\n## Log\n\n- 2026-09-30: Steerco.\n\n## Decisions\n\n1. Ship.\n",
+    )
+    .unwrap();
+    let mut ix = Index::open(&f.ctx.data.join("index.db")).unwrap();
+    ix.sync(&brainstead_core::vault::Vault::new(f.ctx.vault(), vec![])).unwrap();
+    drop(ix);
+    let (t, c) = submitted(
+        &f,
+        "write_current_state",
+        json!({"page": "Tracker. Orbit rollout", "text": "Staged; cutover next.", "log": "Wrote the state."}),
+    );
+    assert!(t.contains("Revert it in Changes"), "{t}");
+    assert_eq!((c["kind"].as_str(), c["page"].as_str()), (Some("edit"), Some(rel)));
+    assert_eq!(c["title"], "Wrote the Current state and a Log line");
+    assert_eq!(c["origin"]["chat"], "chat-1");
+    // Only the Current state and the Log change, and `updated:` moves to today.
+    assert_eq!(
+        made(&f, &c),
+        "---\nupdated: 2026-10-02\n---\n\nProject: [[Project. Orbit App launch]]\n\n## Current state\n\nStaged; cutover next.\n\n## Log\n\n- 2026-10-02: Wrote the state.\n- 2026-09-30: Steerco.\n\n## Decisions\n\n1. Ship.\n"
+    );
+    // Not a tracker: refused, with what to use instead.
+    assert!(refused(&f.ctx, "write_current_state", json!({"page": "Orbit App", "text": "x"})).contains("edit_page"));
+    assert!(refused(&f.ctx, "write_current_state", json!({"text": "x"})).contains("Give page"));
+    // page alone isn't the wiki run: it asks for text or log.
+    let r = refused(&f.ctx, "write_current_state", json!({"page": "Tracker. Orbit rollout"}));
+    assert!(r.contains("text") && r.contains("log"), "{r}");
+    // page_shape reads it by the tracker shape.
+    let shape = ok(&f.ctx, "page_shape", json!({"page": rel}));
+    assert!(shape.contains("isn't in the tracker shape") && shape.contains("reshape_pages can reshape it by itself"), "{shape}");
+    let all = ok(&f.ctx, "page_shape", json!({}));
+    assert!(all.contains("1 of 1 Tracker notes aren't in the tracker shape"), "{all}");
+}
+
+#[test]
 fn help_answers_from_the_apps_own_help() {
     let f = fixture();
     let list = ok(&f.ctx, "help", json!({}));
@@ -594,6 +633,24 @@ fn renames_trash_and_deletes_are_sent() {
     assert_eq!(c["instruction"], json!({"op": "delete_line", "line": line, "at": n}));
     assert!(!made(&f, &c).contains("Walk through the Dashboard"));
     assert!(refused(&f.ctx, "delete_task", json!({"task": "Me. To Do List.md:1", "text": "no such task"})).contains("no task"));
+    // Not a task in the wiki, a source or a template, which the Tasks screen and list_tasks leave out.
+    for path in ["sources/Roadmap Update 2026-09-18.md", "wiki/entities/Orbit App.md", "Templates/Meeting.md"] {
+        let r = refused(&f.ctx, "delete_task", json!({"task": format!("{path}:1"), "text": "anything"}));
+        assert!(r.contains("only tasks in notes can be edited, moved or deleted"), "{path}: {r}");
+    }
+    // edit_task and move_task are refused the same way here, before the app is asked, for the task
+    // and the one it's moved beside; so are the folders that hold no notes.
+    for path in ["wiki/entities/Orbit App.md", "templates/Meeting.md", "images/a.md", "attachments/a.md", "node_modules/p/README.md"] {
+        let id = format!("{path}:1");
+        for (tool, args) in [
+            ("edit_task", json!({"task": id, "text": "x", "due": "today"})),
+            ("move_task", json!({"task": id, "text": "x", "after": "Me. To Do List.md:1"})),
+            ("move_task", json!({"task": "Me. To Do List.md:1", "text": "x", "before": id})),
+        ] {
+            let r = refused(&f.ctx, tool, args);
+            assert!(r.contains("only tasks in notes can be edited, moved or deleted"), "{tool} {path}: {r}");
+        }
+    }
     // Text with no words in it (only a tag, or nothing) fits any task, so it never goes looking: a
     // note's only task isn't taken for a line that isn't one. The line itself is still taken.
     std::fs::write(f.ctx.vault().join("Idea. Single.md"), "# Single\n\n- [ ] Call Maya #followup\n").unwrap();

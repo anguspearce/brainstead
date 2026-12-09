@@ -296,3 +296,35 @@ describe("the task editor's priority", () => {
     expect([pressed("High"), pressed("None")]).toEqual(["false", "true"]);
   });
 });
+
+describe("the task pane's project", () => {
+  it("has no Clear for a project that comes from its note's Project: line", async () => {
+    invoke.mockImplementation(async (cmd: unknown) =>
+      ["projects_list", "tasks_all", "tasks_query"].includes(String(cmd)) ? [] : { undo: "" },
+    );
+    const inherited = t("From the tracker", { path: "Tracker. Orbit.md", project: "Project. Orbit.md", projectFrom: "member" });
+    const { rerender } = render(<TaskEditor t={inherited} />);
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Clear project" })).toBeNull();
+    expect(screen.getByText("From its note's Project: line")).toBeTruthy();
+    // A project its line links can still be cleared.
+    rerender(<TaskEditor t={{ ...inherited, projectFrom: "line" }} />);
+    expect(screen.getByRole("button", { name: "Clear project" })).toBeTruthy();
+    expect(screen.queryByText("From its note's Project: line")).toBeNull();
+    invoke.mockImplementation(async () => ({ undo: "" }));
+  });
+
+  it("says a cleared task goes back to its note's project", async () => {
+    const projects = [
+      { name: "Hub", path: "Project. Hub.md", status: "active", documents: [] },
+      { name: "Orbit", path: "Project. Orbit.md", status: "active", documents: [{ path: "Tracker. Orbit.md" }] },
+    ];
+    invoke.mockImplementation(async (cmd: unknown) =>
+      String(cmd) === "projects_list" ? projects : ["tasks_all", "tasks_query"].includes(String(cmd)) ? [] : { undo: "" },
+    );
+    render(<TaskEditor t={t("Call Sam", { path: "Tracker. Orbit.md", project: "Project. Hub.md", projectFrom: "line" })} />);
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Clear project" }).getAttribute("title")).toMatch(/back to Orbit/);
+    invoke.mockImplementation(async () => ({ undo: "" }));
+  });
+});
